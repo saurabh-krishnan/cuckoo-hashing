@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Student Record Lookup — Cuckoo Hashing</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@400;600;800&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg: #080c09;
+      --surface: #0d1410;
+      --card: #111a13;
+      --border: #1a2e1d;
+      --accent: #00e676;
+      --accent2: #ff4d6d;
+      --accent3: #b9ff6e;
+      --text: #edfaee;
+      --muted: #4a7850;
+      --highlight: rgba(0,230,118,0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      min-height: 100vh;
+      background-image:
+        radial-gradient(ellipse at 20% 20%, rgba(0,230,118,0.05) 0%, transparent 60%),
+        radial-gradient(ellipse at 80% 80%, rgba(185,255,110,0.04) 0%, transparent 60%);
+    }
+
+    /* ── HEADER ── */
+    header {
+      padding: 1.5rem 2.5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(8,12,16,0.8);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-left { display: flex; align-items: center; gap: 1rem; }
+    .logo {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--accent), var(--accent3));
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.1rem; font-weight: 800; color: #000;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 800; letter-spacing: -0.5px; }
+    header h1 span { color: var(--accent); }
+    .header-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      background: rgba(0,230,118,0.1);
+      color: var(--accent);
+      border: 1px solid rgba(0,230,118,0.2);
+      padding: 3px 10px; border-radius: 20px;
+    }
+    .stats-row {
+      display: flex; gap: 1.5rem;
+    }
+    .stat { text-align: center; }
+    .stat-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.1rem; font-weight: 700; color: var(--accent3);
+    }
+    .stat-label { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* ── LAYOUT ── */
+    .container { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+
+    /* ── TABS ── */
+    .tabs {
+      display: flex; gap: 0.4rem;
+      margin-bottom: 2rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.4rem;
+    }
+    .tab {
+      flex: 1; padding: 0.6rem 0.5rem;
+      border-radius: 8px; border: none;
+      cursor: pointer;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem; font-weight: 700;
+      background: transparent; color: var(--muted);
+      transition: all 0.2s; white-space: nowrap;
+    }
+    .tab:hover { color: var(--text); background: var(--highlight); }
+    .tab.active { background: var(--accent); color: #000; }
+
+    /* ── PANELS ── */
+    .panel { display: none; animation: fadeIn 0.2s ease; }
+    .panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ── CARD ── */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 2rem;
+      margin-bottom: 1.5rem;
+    }
+    .card-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem; font-weight: 700;
+      color: var(--accent);
+      text-transform: uppercase; letter-spacing: 1.5px;
+      margin-bottom: 1.5rem;
+      display: flex; align-items: center; gap: 0.5rem;
+    }
+    .card-title::before {
+      content: '';
+      display: block; width: 3px; height: 14px;
+      background: var(--accent); border-radius: 2px;
+    }
+
+    /* ── FORM ── */
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+    .form-group { display: flex; flex-direction: column; gap: 0.4rem; }
+    .form-group label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.8px;
+    }
+    .form-group input {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-family: 'Outfit', sans-serif;
+      transition: all 0.2s;
+    }
+    .form-group input:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: rgba(0,230,118,0.04);
+      box-shadow: 0 0 0 3px rgba(0,230,118,0.08);
+    }
+
+    /* ── BUTTONS ── */
+    .btn {
+      padding: 0.75rem 2rem; border-radius: 10px; border: none;
+      cursor: pointer; font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem; font-weight: 700;
+      transition: all 0.2s; letter-spacing: 0.5px;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #00994d);
+      color: #000;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(0,230,118,0.3); }
+    .btn-danger { background: linear-gradient(135deg, var(--accent2), #cc1133); color: #fff; }
+    .btn-danger:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(255,77,109,0.3); }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-row { margin-top: 1.5rem; display: flex; gap: 0.75rem; }
+
+    /* ── SEARCH ── */
+    .search-bar { display: flex; gap: 0.75rem; }
+    .search-bar input {
+      flex: 1;
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); padding: 0.75rem 1rem;
+      border-radius: 10px; font-size: 0.95rem;
+      font-family: 'JetBrains Mono', monospace;
+      transition: all 0.2s;
+    }
+    .search-bar input:focus {
+      outline: none; border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(0,230,118,0.08);
+    }
+
+    /* ── RESULT BOX ── */
+    .result-box {
+      margin-top: 1.5rem;
+      padding: 1.5rem;
+      border-radius: 12px;
+      display: none;
+      animation: fadeIn 0.2s ease;
+    }
+    .result-box.visible { display: block; }
+    .result-box.success { background: rgba(57,255,143,0.06); border: 1px solid rgba(57,255,143,0.2); }
+    .result-box.error   { background: rgba(255,77,109,0.06); border: 1px solid rgba(255,77,109,0.2); }
+
+    .result-name { font-size: 1.2rem; font-weight: 800; margin-bottom: 1rem; }
+    .result-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; }
+    .result-item label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.5px;
+      display: block; margin-bottom: 0.25rem;
+    }
+    .result-item span { font-size: 0.95rem; font-weight: 600; }
+
+    /* ── BADGES ── */
+    .badge-dept {
+      display: inline-block;
+      padding: 2px 10px; border-radius: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.72rem; font-weight: 700;
+      background: rgba(0,230,118,0.12);
+      color: var(--accent); border: 1px solid rgba(0,230,118,0.2);
+    }
+    .badge-cgpa {
+      display: inline-block;
+      padding: 2px 10px; border-radius: 20px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.82rem; font-weight: 700;
+      background: rgba(57,255,143,0.12);
+      color: var(--accent3); border: 1px solid rgba(57,255,143,0.2);
+    }
+
+    /* ── TABLE ── */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
+    thead tr { border-bottom: 2px solid var(--border); }
+    th {
+      padding: 0.75rem 1rem; text-align: left;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.68rem; color: var(--accent);
+      text-transform: uppercase; letter-spacing: 1px;
+      white-space: nowrap;
+    }
+    td { padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); }
+    tbody tr { transition: background 0.15s; }
+    tbody tr:hover td { background: var(--highlight); }
+    .td-id { font-family: 'JetBrains Mono', monospace; color: var(--accent); font-size: 0.82rem; }
+
+    /* ── VISUALIZER ── */
+    .vis-info {
+      font-size: 0.82rem; color: var(--muted);
+      margin-bottom: 1.5rem; font-family: 'JetBrains Mono', monospace;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 0.75rem 1rem; border-radius: 8px;
+    }
+    .vis-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+    .vis-table h3 {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem; color: var(--accent3);
+      margin-bottom: 0.75rem; text-transform: uppercase; letter-spacing: 1px;
+    }
+    .slot {
+      display: flex; align-items: center; gap: 0.75rem;
+      padding: 0.45rem 0.75rem; border-radius: 6px;
+      border: 1px solid var(--border); margin-bottom: 4px;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.78rem;
+      transition: all 0.2s;
+    }
+    .slot.filled {
+      border-color: rgba(57,255,143,0.3);
+      background: rgba(57,255,143,0.05);
+    }
+    .slot.highlighted {
+      border-color: var(--accent);
+      background: rgba(0,230,118,0.1);
+      box-shadow: 0 0 12px rgba(0,230,118,0.2);
+    }
+    .slot-idx { color: var(--muted); width: 22px; font-size: 0.72rem; }
+    .slot-id  { color: var(--accent3); font-weight: 700; }
+    .slot-name { color: var(--muted); font-size: 0.72rem; }
+    .slot-empty { color: #2a3a4a; }
+
+    /* ── TOAST ── */
+    #toast {
+      position: fixed; bottom: 2rem; right: 2rem;
+      padding: 0.85rem 1.5rem; border-radius: 10px;
+      font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; font-weight: 700;
+      transform: translateY(80px); opacity: 0;
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 999; pointer-events: none;
+    }
+    #toast.show {
+      transform: translateY(0); opacity: 1;
+    }
+    #toast.ok    { background: var(--accent3); color: #000; }
+    #toast.err   { background: var(--accent2); color: #fff; }
+    #toast.info  { background: var(--accent);  color: #000; }
+
+    /* ── EMPTY STATE ── */
+    .empty-state {
+      text-align: center; padding: 3rem;
+      color: var(--muted); font-family: 'JetBrains Mono', monospace; font-size: 0.82rem;
+    }
+    .empty-state .icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+
+    /* ── ALGO INFO ── */
+    .algo-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.25rem 1.5rem;
+      margin-bottom: 1.5rem;
+      display: flex; gap: 2rem;
+    }
+    .algo-item { flex: 1; }
+    .algo-item label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.65rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.5px; display: block;
+      margin-bottom: 0.3rem;
+    }
+    .algo-item code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.8rem; color: var(--accent);
+      background: rgba(0,230,118,0.06);
+      padding: 4px 8px; border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <div class="logo">CH</div>
+    <div>
+      <h1>Student Record <span>Lookup</span></h1>
+    </div>
+    <div class="header-badge">Cuckoo Hashing · O(1) Worst Case</div>
+  </div>
+  <div class="stats-row">
+    <div class="stat">
+      <div class="stat-val" id="stat-count">0</div>
+      <div class="stat-label">Records</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-size">11</div>
+      <div class="stat-label">Table Size</div>
+    </div>
+    <div class="stat">
+      <div class="stat-val" id="stat-load">0%</div>
+      <div class="stat-label">Load Factor</div>
+    </div>
+  </div>
+</header>
+
+<div class="container">
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('insert', this)">➕ Insert</button>
+    <button class="tab" onclick="switchTab('lookup', this)">🔍 Lookup</button>
+    <button class="tab" onclick="switchTab('delete', this)">🗑 Delete</button>
+    <button class="tab" onclick="switchTab('all', this)">📋 All Records</button>
+    <button class="tab" onclick="switchTab('visual', this)">🧠 Visualize</button>
+  </div>
+
+  <!-- ── INSERT ── -->
+  <div class="panel active" id="tab-insert">
+    <div class="algo-box">
+      <div class="algo-item"><label>Hash Function 1</label><code>h1(key) = (Σ key[i] × 31ⁱ) % SIZE</code></div>
+      <div class="algo-item"><label>Hash Function 2</label><code>h2(key) = (Σ key[i] × 37ⁱ + 1) % SIZE</code></div>
+      <div class="algo-item"><label>Collision Strategy</label><code>Evict → relocate to alternate table</code></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Insert Student Record</div>
+      <div class="form-grid">
+        <div class="form-group"><label>Student ID</label><input id="in-id" placeholder="e.g. CS001"/></div>
+        <div class="form-group"><label>Full Name</label><input id="in-name" placeholder="e.g. Alice Kumar"/></div>
+        <div class="form-group"><label>Department</label><input id="in-dept" placeholder="e.g. CSE"/></div>
+        <div class="form-group"><label>CGPA</label><input id="in-cgpa" type="number" step="0.01" min="0" max="10" placeholder="e.g. 9.1"/></div>
+        <div class="form-group"><label>Email</label><input id="in-email" placeholder="e.g. alice@uni.edu"/></div>
+        <div class="form-group"><label>Phone</label><input id="in-phone" placeholder="e.g. 9876543210"/></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-primary" onclick="insertStudent()">Insert Record</button>
+        <button class="btn btn-ghost" onclick="clearForm()">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── LOOKUP ── -->
+  <div class="panel" id="tab-lookup">
+    <div class="card">
+      <div class="card-title">Lookup Student by ID</div>
+      <div class="search-bar">
+        <input id="lookup-id" placeholder="Enter Student ID (e.g. CS001)" onkeydown="if(event.key==='Enter') lookupStudent()"/>
+        <button class="btn btn-primary" onclick="lookupStudent()">Search</button>
+      </div>
+      <div class="result-box" id="lookup-result"></div>
+    </div>
+  </div>
+
+  <!-- ── DELETE ── -->
+  <div class="panel" id="tab-delete">
+    <div class="card">
+      <div class="card-title">Delete Student Record</div>
+      <div class="search-bar">
+        <input id="delete-id" placeholder="Enter Student ID to delete" onkeydown="if(event.key==='Enter') deleteStudent()"/>
+        <button class="btn btn-danger" onclick="deleteStudent()">Delete Record</button>
+      </div>
+      <div class="result-box" id="delete-result"></div>
+    </div>
+  </div>
+
+  <!-- ── ALL RECORDS ── -->
+  <div class="panel" id="tab-all">
+    <div class="card">
+      <div class="card-title">All Student Records</div>
+      <div class="btn-row" style="margin-top:0; margin-bottom:1.5rem">
+        <button class="btn btn-primary" onclick="loadAll()">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>ID</th><th>Name</th><th>Department</th><th>CGPA</th><th>Email</th><th>Phone</th></tr>
+          </thead>
+          <tbody id="all-tbody">
+            <tr><td colspan="6"><div class="empty-state"><div class="icon">📭</div>Click Refresh to load records</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── VISUALIZE ── -->
+  <div class="panel" id="tab-visual">
+    <div class="card">
+      <div class="card-title">Hash Table Internal State</div>
+      <div class="vis-info">
+        Showing both internal tables. Green slots = occupied. Blue = last inserted position.
+        Table size auto-grows on rehash (cycle detected).
+      </div>
+      <button class="btn btn-primary" onclick="visualize()" style="margin-bottom:1.5rem">Generate Visualization</button>
+      <div class="vis-grid" id="vis-container">
+        <div class="empty-state" style="grid-column:span 2"><div class="icon">🔬</div>Click Generate to visualize</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  CUCKOO HASHING — Full Implementation in JavaScript
+// ═══════════════════════════════════════════════════════
+
+class CuckooHashTable {
+  constructor(size = 11) {
+    this.SIZE     = size;
+    this.MAX_LOOP = size;
+    this.table1   = new Array(size).fill(null);
+    this.table2   = new Array(size).fill(null);
+    this.count    = 0;
+    this.lastPos  = null; // for visualization highlight
+  }
+
+  // Hash Function 1: polynomial rolling hash with base 31
+  h1(key) {
+    let h = 0;
+    for (let c of key) h = (h * 31 + c.charCodeAt(0)) % this.SIZE;
+    return h;
+  }
+
+  // Hash Function 2: polynomial rolling hash with base 37
+  h2(key) {
+    let h = 0;
+    for (let c of key) h = (h * 37 + c.charCodeAt(0)) % this.SIZE;
+    return (h + 1) % this.SIZE;
+  }
+
+  insert(student) {
+    // Check if already exists — update
+    if (this.lookup(student.id)) {
+      this.remove(student.id);
+      this.count--;
+    }
+
+    let s = { ...student };
+    this.lastPos = null;
+
+    for (let i = 0; i < this.MAX_LOOP; i++) {
+      const pos1 = this.h1(s.id);
+      if (this.table1[pos1] === null) {
+        this.table1[pos1] = s;
+        this.lastPos = { table: 1, pos: pos1 };
+        this.count++;
+        return true;
+      }
+      // Evict
+      [s, this.table1[pos1]] = [this.table1[pos1], s];
+
+      const pos2 = this.h2(s.id);
+      if (this.table2[pos2] === null) {
+        this.table2[pos2] = s;
+        this.lastPos = { table: 2, pos: pos2 };
+        this.count++;
+        return true;
+      }
+      // Evict
+      [s, this.table2[pos2]] = [this.table2[pos2], s];
+    }
+
+    // Cycle detected → rehash and retry
+    this.rehash();
+    return this.insert(s);
+  }
+
+  lookup(id) {
+    const pos1 = this.h1(id);
+    if (this.table1[pos1] && this.table1[pos1].id === id) return this.table1[pos1];
+    const pos2 = this.h2(id);
+    if (this.table2[pos2] && this.table2[pos2].id === id) return this.table2[pos2];
+    return null;
+  }
+
+  remove(id) {
+    const pos1 = this.h1(id);
+    if (this.table1[pos1] && this.table1[pos1].id === id) {
+      this.table1[pos1] = null;
+      this.count--;
+      return true;
+    }
+    const pos2 = this.h2(id);
+    if (this.table2[pos2] && this.table2[pos2].id === id) {
+      this.table2[pos2] = null;
+      this.count--;
+      return true;
+    }
+    return false;
+  }
+
+  rehash() {
+    const all = this.getAll();
+    this.SIZE     = this.SIZE * 2 + 1;
+    this.MAX_LOOP = this.SIZE;
+    this.table1   = new Array(this.SIZE).fill(null);
+    this.table2   = new Array(this.SIZE).fill(null);
+    this.count    = 0;
+    for (let s of all) this.insert(s);
+  }
+
+  getAll() {
+    return [
+      ...this.table1.filter(Boolean),
+      ...this.table2.filter(Boolean)
+    ];
+  }
+
+  getLoadFactor() {
+    return ((this.count / (this.SIZE * 2)) * 100).toFixed(1);
+  }
+}
+
+// ── Global instance ──────────────────────────────────────
+const ht = new CuckooHashTable(11);
+
+// ── Update header stats ──────────────────────────────────
+function updateStats() {
+  document.getElementById("stat-count").textContent = ht.count;
+  document.getElementById("stat-size").textContent  = ht.SIZE;
+  document.getElementById("stat-load").textContent  = ht.getLoadFactor() + "%";
+}
+
+// ── Toast ────────────────────────────────────────────────
+function toast(msg, type = "ok") {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = `show ${type}`;
+  setTimeout(() => t.className = "", 3000);
+}
+
+// ── Tab switching ────────────────────────────────────────
+function switchTab(name, el) {
+  document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+  document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+  document.getElementById("tab-" + name).classList.add("active");
+  el.classList.add("active");
+}
+
+// ── INSERT ───────────────────────────────────────────────
+function insertStudent() {
+  const id   = document.getElementById("in-id").value.trim();
+  const name = document.getElementById("in-name").value.trim();
+  const dept = document.getElementById("in-dept").value.trim();
+  const cgpa = parseFloat(document.getElementById("in-cgpa").value);
+  const email= document.getElementById("in-email").value.trim();
+  const phone= document.getElementById("in-phone").value.trim();
+
+  if (!id || !name) return toast("⚠ Student ID and Name are required", "err");
+  if (isNaN(cgpa) || cgpa < 0 || cgpa > 10) return toast("⚠ CGPA must be between 0 and 10", "err");
+
+  const ok = ht.insert({ id, name, department: dept, cgpa, email, phone });
+  if (ok) {
+    toast(`✅ ${name} inserted successfully!`, "ok");
+    clearForm();
+    updateStats();
+  } else {
+    toast("Insert failed", "err");
+  }
+}
+
+function clearForm() {
+  ["in-id","in-name","in-dept","in-cgpa","in-email","in-phone"]
+    .forEach(id => document.getElementById(id).value = "");
+}
+
+// ── LOOKUP ───────────────────────────────────────────────
+function lookupStudent() {
+  const id  = document.getElementById("lookup-id").value.trim();
+  const box = document.getElementById("lookup-result");
+  if (!id) return toast("⚠ Enter a Student ID", "err");
+
+  const s = ht.lookup(id);
+  if (s) {
+    box.className = "result-box visible success";
+    box.innerHTML = `
+      <div class="result-name">
+        ${s.name}
+        <span class="badge-dept" style="margin-left:0.5rem">${s.department || "N/A"}</span>
+      </div>
+      <div class="result-grid">
+        <div class="result-item"><label>Student ID</label><span style="font-family:monospace;color:var(--accent)">${s.id}</span></div>
+        <div class="result-item"><label>CGPA</label><span class="badge-cgpa">${s.cgpa}</span></div>
+        <div class="result-item"><label>Phone</label><span>${s.phone || "N/A"}</span></div>
+        <div class="result-item"><label>Email</label><span style="font-size:0.85rem">${s.email || "N/A"}</span></div>
+        <div class="result-item"><label>Table Position</label>
+          <span style="font-family:monospace;font-size:0.8rem;color:var(--muted)">
+            T1[${ht.h1(s.id)}] or T2[${ht.h2(s.id)}]
+          </span>
+        </div>
+      </div>`;
+    toast("✅ Record found!", "ok");
+  } else {
+    box.className = "result-box visible error";
+    box.innerHTML = `<span style="color:var(--accent2);font-family:monospace">❌ Student "${id}" not found in either table</span>`;
+    toast("Record not found", "err");
+  }
+}
+
+// ── DELETE ───────────────────────────────────────────────
+function deleteStudent() {
+  const id  = document.getElementById("delete-id").value.trim();
+  const box = document.getElementById("delete-result");
+  if (!id) return toast("⚠ Enter a Student ID", "err");
+
+  const ok = ht.remove(id);
+  if (ok) {
+    box.className = "result-box visible success";
+    box.innerHTML = `<span style="color:var(--accent3);font-family:monospace">✅ Student "${id}" deleted successfully</span>`;
+    toast("🗑 Record deleted", "info");
+    updateStats();
+  } else {
+    box.className = "result-box visible error";
+    box.innerHTML = `<span style="color:var(--accent2);font-family:monospace">❌ Student "${id}" not found</span>`;
+    toast("Record not found", "err");
+  }
+}
+
+// ── ALL RECORDS ──────────────────────────────────────────
+function loadAll() {
+  const tbody = document.getElementById("all-tbody");
+  const all   = ht.getAll();
+
+  if (!all.length) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty-state"><div class="icon">📭</div>No records found. Insert some students first.</div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = all.map(s => `
+    <tr>
+      <td class="td-id">${s.id}</td>
+      <td>${s.name}</td>
+      <td><span class="badge-dept">${s.department || "—"}</span></td>
+      <td><span class="badge-cgpa">${s.cgpa}</span></td>
+      <td style="font-size:0.82rem;color:var(--muted)">${s.email || "—"}</td>
+      <td style="font-family:monospace;font-size:0.82rem">${s.phone || "—"}</td>
+    </tr>`).join("");
+}
+
+// ── VISUALIZE ────────────────────────────────────────────
+function visualize() {
+  const container = document.getElementById("vis-container");
+  const size = ht.SIZE;
+
+  const makeTable = (arr, label, tableNum) => {
+    const slots = arr.map((s, i) => {
+      const isHighlight = ht.lastPos && ht.lastPos.table === tableNum && ht.lastPos.pos === i;
+      if (s) {
+        return `<div class="slot filled ${isHighlight ? 'highlighted' : ''}">
+          <span class="slot-idx">${i}</span>
+          <span class="slot-id">${s.id}</span>
+          <span class="slot-name">— ${s.name}</span>
+        </div>`;
+      } else {
+        return `<div class="slot">
+          <span class="slot-idx">${i}</span>
+          <span class="slot-empty">empty</span>
+        </div>`;
+      }
+    }).join("");
+
+    return `<div class="vis-table">
+      <h3>${label} &nbsp; <span style="color:var(--muted);font-weight:400">h${tableNum}(key) = (Σ key × ${tableNum===1?31:37}) % ${size}</span></h3>
+      ${slots}
+    </div>`;
+  };
+
+  container.innerHTML =
+    makeTable(ht.table1, "Table 1", 1) +
+    makeTable(ht.table2, "Table 2", 2);
+}
+
+// ── Init stats ───────────────────────────────────────────
+updateStats();
+</script>
+</body>
+</html>

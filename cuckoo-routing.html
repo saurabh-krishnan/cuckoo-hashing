@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Cuckoo Hash · Network Routing Table</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #060b14;
+    --panel: #0d1520;
+    --border: #1a2a3a;
+    --text: #c8d8e8;
+    --dim: #4a6070;
+    --cyan: #00e5ff;
+    --green: #00ff88;
+    --amber: #ffb300;
+    --red: #ff4455;
+    --purple: #bb88ff;
+    --blue: #3388ff;
+  }
+
+  body {
+    font-family: 'Share Tech Mono', monospace;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px;
+    background-image:
+      radial-gradient(ellipse at 20% 0%, rgba(0,229,255,0.04) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 100%, rgba(0,255,136,0.03) 0%, transparent 60%);
+  }
+
+  .container { max-width: 1100px; margin: 0 auto; }
+
+  /* Header */
+  .header { margin-bottom: 28px; }
+  .header .tag { font-size: 11px; color: var(--green); letter-spacing: 4px; text-transform: uppercase; margin-bottom: 6px; }
+  .header h1 { font-family: 'Orbitron', monospace; font-size: 22px; color: #fff; letter-spacing: 2px; }
+  .header p { font-size: 12px; color: var(--dim); margin-top: 6px; }
+
+  /* Stats */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+  .stat-label { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 2px; }
+  .stat-val { font-family: 'Orbitron', monospace; font-size: 22px; color: #fff; margin-top: 4px; }
+
+  /* Main grid */
+  .main { display: grid; grid-template-columns: 280px 1fr; gap: 20px; }
+
+  /* Controls */
+  .controls { display: flex; flex-direction: column; gap: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+  .panel-title { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 3px; margin-bottom: 14px; }
+
+  input, select {
+    width: 100%; background: #0a1420; border: 1px solid var(--border);
+    border-radius: 6px; padding: 9px 12px; font-family: 'Share Tech Mono', monospace;
+    font-size: 13px; color: var(--text); outline: none; margin-bottom: 8px;
+    transition: border-color 0.2s;
+  }
+  input:focus, select:focus { border-color: var(--cyan); }
+  input::placeholder { color: #2a3a4a; }
+
+  button {
+    width: 100%; border: none; border-radius: 6px; padding: 10px;
+    font-family: 'Orbitron', monospace; font-size: 12px; font-weight: 700;
+    letter-spacing: 2px; cursor: pointer; transition: all 0.15s;
+  }
+  .btn-insert { background: rgba(0,255,136,0.15); color: var(--green); border: 1px solid rgba(0,255,136,0.3); }
+  .btn-insert:hover { background: rgba(0,255,136,0.25); }
+  .btn-lookup { background: rgba(0,229,255,0.12); color: var(--cyan); border: 1px solid rgba(0,229,255,0.3); }
+  .btn-lookup:hover { background: rgba(0,229,255,0.22); }
+
+  .error { color: var(--red); font-size: 11px; margin-top: 6px; }
+
+  /* Lookup result */
+  .result { border-radius: 8px; padding: 12px; font-size: 12px; margin-top: 10px; }
+  .result.found { background: rgba(0,229,255,0.07); border: 1px solid rgba(0,229,255,0.25); color: var(--cyan); }
+  .result.notfound { background: rgba(255,68,85,0.07); border: 1px solid rgba(255,68,85,0.25); color: var(--red); }
+  .result .rline { margin-top: 4px; color: var(--text); }
+  .result .rline span { color: var(--purple); }
+  .result .rhash { color: var(--dim); font-size: 11px; margin-top: 6px; }
+
+  /* Insert log */
+  .log-list { max-height: 140px; overflow-y: auto; }
+  .log-list::-webkit-scrollbar { width: 4px; }
+  .log-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .log-entry { font-size: 11px; padding: 2px 0; }
+  .log-place { color: var(--green); }
+  .log-evict { color: var(--amber); }
+
+  /* Tables area */
+  .tables-area { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .table-wrap { }
+  .table-label { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 10px; }
+  .table-rows { display: flex; flex-direction: column; gap: 4px; }
+
+  .row {
+    display: flex; align-items: center; gap: 10px;
+    border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 12px; background: #0a1220;
+    transition: background 0.3s, border-color 0.3s;
+    min-height: 48px;
+  }
+  .row.flash-place { background: rgba(0,255,136,0.12); border-color: var(--green); }
+  .row.flash-evict { background: rgba(255,179,0,0.12); border-color: var(--amber); }
+  .row.flash-lookup { background: rgba(0,229,255,0.12); border-color: var(--cyan); }
+  .row.flash-delete { background: rgba(255,68,85,0.12); border-color: var(--red); }
+  .row.probe { background: rgba(51,136,255,0.1); border-color: var(--blue); }
+
+  .row-idx { color: var(--dim); font-size: 11px; width: 18px; text-align: right; flex-shrink: 0; }
+  .row-content { flex: 1; min-width: 0; }
+  .row-ip { color: var(--cyan); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-hop { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-hop span { color: var(--purple); }
+  .row-empty { color: #1a2a3a; font-size: 11px; font-style: italic; }
+  .del-btn { background: none; border: none; color: #1a3040; cursor: pointer; font-size: 13px; padding: 0 2px;
+             width: auto; letter-spacing: 0; font-family: monospace; transition: color 0.2s; }
+  .del-btn:hover { color: var(--red); background: none; }
+
+  /* Legend */
+  .legend { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 20px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--dim); }
+  .dot { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  @media (max-width: 800px) {
+    .main { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(2,1fr); }
+    .tables-area { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="tag">Cuckoo Hash · Network Routing Table</div>
+    <h1>Route Lookup Engine</h1>
+    <p>Two tables · Two hash functions · O(1) worst-case lookup</p>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Table Size</div><div class="stat-val" id="s-size">11</div></div>
+    <div class="stat"><div class="stat-label">T1 Used</div><div class="stat-val" id="s-t1">0</div></div>
+    <div class="stat"><div class="stat-label">T2 Used</div><div class="stat-val" id="s-t2">0</div></div>
+    <div class="stat"><div class="stat-label">Load</div><div class="stat-val" id="s-load">0%</div></div>
+  </div>
+
+  <div class="main">
+    <div class="controls">
+      <!-- Insert -->
+      <div class="panel">
+        <div class="panel-title">Insert Route</div>
+        <input id="inp-ip" placeholder="Destination IP (e.g. 10.0.2.1)" />
+        <input id="inp-hop" placeholder="Next Hop IP" />
+        <select id="inp-iface">
+          <option>eth0</option><option>eth1</option><option>eth2</option><option>eth3</option><option>lo</option>
+        </select>
+        <button class="btn-insert" onclick="handleInsert()">INSERT</button>
+        <div class="error" id="insert-error"></div>
+      </div>
+
+      <!-- Lookup -->
+      <div class="panel">
+        <div class="panel-title">Lookup Route</div>
+        <input id="inp-lookup" placeholder="IP to look up" oninput="document.getElementById('lookup-result').innerHTML=''" />
+        <button class="btn-lookup" onclick="handleLookup()">LOOKUP</button>
+        <div id="lookup-result"></div>
+      </div>
+
+      <!-- Log -->
+      <div class="panel" id="log-panel" style="display:none">
+        <div class="panel-title">Last Insert Log</div>
+        <div class="log-list" id="log-list"></div>
+      </div>
+    </div>
+
+    <!-- Tables -->
+    <div class="tables-area">
+      <div class="table-wrap">
+        <div class="table-label">Table 1 · h1(ip) = Σ(ip×31)</div>
+        <div class="table-rows" id="table1"></div>
+      </div>
+      <div class="table-wrap">
+        <div class="table-label">Table 2 · h2(ip) = djb2(ip)</div>
+        <div class="table-rows" id="table2"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="legend">
+    <div class="legend-item"><div class="dot" style="background:#00ff88"></div>Placed</div>
+    <div class="legend-item"><div class="dot" style="background:#ffb300"></div>Evicted (cuckoo)</div>
+    <div class="legend-item"><div class="dot" style="background:#00e5ff"></div>Lookup hit</div>
+    <div class="legend-item"><div class="dot" style="background:#ff4455"></div>Deleted</div>
+    <div class="legend-item"><div class="dot" style="background:#3388ff"></div>Probe position</div>
+  </div>
+</div>
+
+<script>
+const TABLE_SIZE = 11;
+const MAX_ITERS = 20;
+
+let t1 = Array(TABLE_SIZE).fill(null);
+let t2 = Array(TABLE_SIZE).fill(null);
+
+function hash1(ip) {
+  let h = 0;
+  for (let i = 0; i < ip.length; i++) h = (h * 31 + ip.charCodeAt(i)) % TABLE_SIZE;
+  return h;
+}
+
+function hash2(ip) {
+  let h = 5381;
+  for (let i = 0; i < ip.length; i++) h = ((h << 5) + h + ip.charCodeAt(i)) % TABLE_SIZE;
+  return Math.abs(h) % TABLE_SIZE;
+}
+
+function insertRoute(entry) {
+  let cur = { ...entry };
+  const log = [];
+  for (let i = 0; i < MAX_ITERS; i++) {
+    const i1 = hash1(cur.ip);
+    if (!t1[i1]) {
+      t1[i1] = cur;
+      log.push({ action: 'place', table: 1, idx: i1, ip: cur.ip });
+      return { success: true, log };
+    }
+    const ev = t1[i1]; t1[i1] = cur;
+    log.push({ action: 'evict', table: 1, idx: i1, ip: cur.ip, evicted: ev.ip });
+    cur = ev;
+
+    const i2 = hash2(cur.ip);
+    if (!t2[i2]) {
+      t2[i2] = cur;
+      log.push({ action: 'place', table: 2, idx: i2, ip: cur.ip });
+      return { success: true, log };
+    }
+    const ev2 = t2[i2]; t2[i2] = cur;
+    log.push({ action: 'evict', table: 2, idx: i2, ip: cur.ip, evicted: ev2.ip });
+    cur = ev2;
+  }
+  return { success: false, log };
+}
+
+function flashRow(tableNum, idx, type) {
+  const rowId = `row-t${tableNum}-${idx}`;
+  const el = document.getElementById(rowId);
+  if (!el) return;
+  el.classList.add(`flash-${type}`);
+  setTimeout(() => el.classList.remove(`flash-${type}`), 800);
+}
+
+function renderTables() {
+  ['t1','t2'].forEach((tName, ti) => {
+    const arr = ti === 0 ? t1 : t2;
+    const tNum = ti + 1;
+    const container = document.getElementById(`table${tNum}`);
+    container.innerHTML = '';
+    arr.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.id = `row-t${tNum}-${idx}`;
+      if (entry) {
+        row.innerHTML = `
+          <span class="row-idx">${idx}</span>
+          <div class="row-content">
+            <div class="row-ip">${entry.ip}</div>
+            <div class="row-hop">→ ${entry.nextHop} <span>[${entry.iface}]</span></div>
+          </div>
+          <button class="del-btn" onclick="handleDelete('${entry.ip}')">✕</button>
+        `;
+      } else {
+        row.innerHTML = `<span class="row-idx">${idx}</span><span class="row-empty">empty</span>`;
+      }
+      container.appendChild(row);
+    });
+  });
+  updateStats();
+}
+
+function updateStats() {
+  document.getElementById('s-t1').textContent = t1.filter(Boolean).length;
+  document.getElementById('s-t2').textContent = t2.filter(Boolean).length;
+  const load = ((t1.filter(Boolean).length + t2.filter(Boolean).length) / (TABLE_SIZE * 2) * 100).toFixed(0);
+  document.getElementById('s-load').textContent = load + '%';
+}
+
+function handleInsert() {
+  const ip = document.getElementById('inp-ip').value.trim();
+  const hop = document.getElementById('inp-hop').value.trim();
+  const iface = document.getElementById('inp-iface').value;
+  const errEl = document.getElementById('insert-error');
+  if (!ip || !hop) { errEl.textContent = 'IP and Next Hop required'; return; }
+  errEl.textContent = '';
+
+  const result = insertRoute({ ip, nextHop: hop, iface });
+  if (!result.success) {
+    errEl.textContent = 'Cycle detected — rehash needed. Try a different IP.';
+    return;
+  }
+
+  renderTables();
+
+  // Animate log entries
+  result.log.forEach((entry, i) => {
+    setTimeout(() => flashRow(entry.table, entry.idx, entry.action), i * 300);
+  });
+
+  // Show log
+  const logPanel = document.getElementById('log-panel');
+  const logList = document.getElementById('log-list');
+  logPanel.style.display = 'block';
+  logList.innerHTML = result.log.map(e =>
+    e.action === 'place'
+      ? `<div class="log-entry log-place">✓ T${e.table}[${e.idx}] ← ${e.ip}</div>`
+      : `<div class="log-entry log-evict">⇄ T${e.table}[${e.idx}] evict ${e.evicted} → ${e.ip}</div>`
+  ).join('');
+
+  document.getElementById('inp-ip').value = '';
+  document.getElementById('inp-hop').value = '';
+}
+
+function handleLookup() {
+  const ip = document.getElementById('inp-lookup').value.trim();
+  if (!ip) return;
+  const i1 = hash1(ip);
+  const i2 = hash2(ip);
+  const resEl = document.getElementById('lookup-result');
+
+  // Highlight probe positions
+  const r1 = document.getElementById(`row-t1-${i1}`);
+  const r2 = document.getElementById(`row-t2-${i2}`);
+  if (r1) r1.classList.add('probe');
+  if (r2) r2.classList.add('probe');
+  setTimeout(() => { if(r1) r1.classList.remove('probe'); if(r2) r2.classList.remove('probe'); }, 1800);
+
+  if (t1[i1]?.ip === ip) {
+    flashRow(1, i1, 'lookup');
+    resEl.innerHTML = `<div class="result found">
+      <div>✓ Found in Table 1[${i1}]</div>
+      <div class="rline">Next Hop: <span>${t1[i1].nextHop}</span></div>
+      <div class="rline">Interface: <span>${t1[i1].iface}</span></div>
+      <div class="rhash">h1(${ip}) = ${i1}</div>
+    </div>`;
+  } else if (t2[i2]?.ip === ip) {
+    flashRow(2, i2, 'lookup');
+    resEl.innerHTML = `<div class="result found">
+      <div>✓ Found in Table 2[${i2}]</div>
+      <div class="rline">Next Hop: <span>${t2[i2].nextHop}</span></div>
+      <div class="rline">Interface: <span>${t2[i2].iface}</span></div>
+      <div class="rhash">h2(${ip}) = ${i2}</div>
+    </div>`;
+  } else {
+    resEl.innerHTML = `<div class="result notfound">
+      <div>✗ Route not found</div>
+      <div class="rhash">h1=${i1} · h2=${i2}</div>
+    </div>`;
+  }
+}
+
+function handleDelete(ip) {
+  const i1 = hash1(ip);
+  const i2 = hash2(ip);
+  if (t1[i1]?.ip === ip) { flashRow(1, i1, 'delete'); setTimeout(() => { t1[i1] = null; renderTables(); }, 400); }
+  else if (t2[i2]?.ip === ip) { flashRow(2, i2, 'delete'); setTimeout(() => { t2[i2] = null; renderTables(); }, 400); }
+}
+
+// Keyboard support
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    if (document.activeElement.id === 'inp-lookup') handleLookup();
+    else if (['inp-ip','inp-hop','inp-iface'].includes(document.activeElement.id)) handleInsert();
+  }
+});
+
+// Seed initial data
+const seeds = [
+  { ip: '10.0.0.1', nextHop: '192.168.1.1', iface: 'eth0' },
+  { ip: '172.16.0.5', nextHop: '10.10.0.1', iface: 'eth1' },
+  { ip: '192.168.2.0', nextHop: '10.10.0.2', iface: 'eth2' },
+  { ip: '10.0.1.0', nextHop: '192.168.3.1', iface: 'eth0' },
+];
+seeds.forEach(s => insertRoute(s));
+renderTables();
+</script>
+</body>
+</html>

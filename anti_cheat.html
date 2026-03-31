@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Anti-Cheat Engine · Cuckoo Hash</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;700&family=Share+Tech+Mono&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #080c10;
+  --panel: #0c1118;
+  --border: #1c2a1c;
+  --text: #b0c8b0;
+  --dim: #3a5a3a;
+  --green: #39ff14;
+  --red: #ff2244;
+  --amber: #ffaa00;
+  --blue: #00aaff;
+  --purple: #cc44ff;
+  --white: #e8f8e8;
+}
+
+body {
+  font-family: 'Share Tech Mono', monospace;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding: 20px;
+  background-image:
+    repeating-linear-gradient(0deg, transparent, transparent 40px, rgba(57,255,20,0.015) 40px, rgba(57,255,20,0.015) 41px),
+    repeating-linear-gradient(90deg, transparent, transparent 40px, rgba(57,255,20,0.015) 40px, rgba(57,255,20,0.015) 41px);
+}
+
+.container { max-width: 1200px; margin: 0 auto; }
+
+/* ── Header ── */
+.header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  margin-bottom: 22px; gap: 20px; flex-wrap: wrap;
+}
+.header-left .tag {
+  font-size: 10px; color: var(--green); letter-spacing: 5px;
+  text-transform: uppercase; margin-bottom: 6px;
+}
+.header-left h1 {
+  font-family: 'Rajdhani', sans-serif; font-size: 28px;
+  color: var(--white); letter-spacing: 3px; font-weight: 700;
+  text-shadow: 0 0 20px rgba(57,255,20,0.3);
+}
+.header-left p { font-size: 12px; color: var(--dim); margin-top: 4px; }
+.badge {
+  background: rgba(255,34,68,0.12); border: 1px solid rgba(255,34,68,0.4);
+  color: var(--red); font-size: 11px; padding: 6px 14px; border-radius: 4px;
+  letter-spacing: 2px; animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+/* ── Stats ── */
+.stats { display: grid; grid-template-columns: repeat(5,1fr); gap: 10px; margin-bottom: 20px; }
+.stat {
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px; text-align: center;
+}
+.stat-label { font-size: 9px; color: var(--dim); text-transform: uppercase; letter-spacing: 2px; }
+.stat-val { font-family: 'Rajdhani', sans-serif; font-size: 24px; color: var(--white); margin-top: 2px; }
+.stat-val.red { color: var(--red); }
+.stat-val.green { color: var(--green); }
+
+/* ── Layout ── */
+.layout { display: grid; grid-template-columns: 300px 1fr; gap: 18px; }
+
+/* ── Left panel ── */
+.left { display: flex; flex-direction: column; gap: 14px; }
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.panel-title {
+  font-size: 10px; color: var(--green); text-transform: uppercase;
+  letter-spacing: 3px; margin-bottom: 12px; border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+
+input, select {
+  width: 100%; background: #060a06; border: 1px solid var(--border);
+  border-radius: 5px; padding: 9px 11px; font-family: 'Share Tech Mono', monospace;
+  font-size: 12px; color: var(--text); outline: none; margin-bottom: 8px;
+  transition: border-color 0.2s;
+}
+input:focus, select:focus { border-color: var(--green); }
+input::placeholder { color: #1a2a1a; }
+
+button {
+  width: 100%; border: none; border-radius: 5px; padding: 9px;
+  font-family: 'Rajdhani', sans-serif; font-size: 13px; font-weight: 700;
+  letter-spacing: 3px; cursor: pointer; transition: all 0.15s; margin-bottom: 6px;
+}
+.btn-ban   { background: rgba(255,34,68,0.15);  color: var(--red);    border: 1px solid rgba(255,34,68,0.4); }
+.btn-ban:hover   { background: rgba(255,34,68,0.28); }
+.btn-check { background: rgba(57,255,20,0.1);   color: var(--green);  border: 1px solid rgba(57,255,20,0.3); }
+.btn-check:hover { background: rgba(57,255,20,0.2); }
+.btn-sim   { background: rgba(0,170,255,0.1);   color: var(--blue);   border: 1px solid rgba(0,170,255,0.3); }
+.btn-sim:hover   { background: rgba(0,170,255,0.2); }
+
+.error { color: var(--red); font-size: 11px; margin-top: 4px; min-height: 16px; }
+
+/* check result */
+.check-result { border-radius: 7px; padding: 12px; font-size: 12px; margin-top: 8px; }
+.check-result.banned {
+  background: rgba(255,34,68,0.08); border: 1px solid rgba(255,34,68,0.35); color: var(--red);
+}
+.check-result.clean {
+  background: rgba(57,255,20,0.06); border: 1px solid rgba(57,255,20,0.25); color: var(--green);
+}
+.check-result .cr-row { margin-top: 5px; color: var(--text); font-size: 11px; }
+.check-result .cr-row span { color: var(--amber); }
+.check-result .cr-hash { color: var(--dim); font-size: 10px; margin-top: 6px; }
+
+/* log */
+.log-scroll { max-height: 160px; overflow-y: auto; }
+.log-scroll::-webkit-scrollbar { width: 3px; }
+.log-scroll::-webkit-scrollbar-thumb { background: var(--border); }
+.log-entry { font-size: 11px; padding: 2px 0; border-bottom: 1px solid #0d160d; }
+.log-place { color: var(--green); }
+.log-evict { color: var(--amber); }
+.log-time  { color: var(--dim); margin-right: 6px; }
+
+/* ── Right: tables ── */
+.right { display: flex; flex-direction: column; gap: 14px; }
+
+/* Tables */
+.tables-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.table-head {
+  font-size: 10px; color: var(--green); text-transform: uppercase;
+  letter-spacing: 2px; margin-bottom: 8px;
+}
+.table-rows { display: flex; flex-direction: column; gap: 3px; }
+
+.row {
+  display: flex; align-items: center; gap: 8px;
+  border: 1px solid #111a11; border-radius: 5px;
+  padding: 6px 10px; background: #090d09;
+  transition: background 0.3s, border-color 0.3s;
+  min-height: 44px;
+}
+.row.flash-place  { background: rgba(57,255,20,0.1);  border-color: var(--green);  }
+.row.flash-evict  { background: rgba(255,170,0,0.1);  border-color: var(--amber);  }
+.row.flash-check  { background: rgba(57,255,20,0.08); border-color: var(--green);  }
+.row.flash-banned { background: rgba(255,34,68,0.1);  border-color: var(--red);    }
+.row.flash-unban  { background: rgba(204,68,255,0.1); border-color: var(--purple); }
+.row.probe        { background: rgba(0,170,255,0.08); border-color: var(--blue);   }
+
+.row-idx  { color: var(--dim); font-size: 10px; width: 16px; text-align: right; flex-shrink: 0; }
+.row-body { flex: 1; min-width: 0; }
+.row-id   { color: var(--green); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-meta { color: var(--dim); font-size: 10px; }
+.row-meta .banned-tag { color: var(--red); }
+.row-meta .clean-tag  { color: var(--green); }
+.row-empty { color: #1a2a1a; font-size: 10px; font-style: italic; }
+.del-btn {
+  background: none; border: none; color: #1a2a1a; cursor: pointer;
+  font-size: 12px; padding: 0 2px; width: auto; letter-spacing: 0;
+  transition: color 0.2s; font-family: monospace;
+}
+.del-btn:hover { color: var(--purple); background: none; }
+
+/* legend */
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 14px; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 10px; color: var(--dim); }
+.dot { width: 9px; height: 9px; border-radius: 2px; flex-shrink: 0; }
+
+@media(max-width:900px){
+  .layout{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .tables-wrap{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="header-left">
+      <div class="tag">⚡ Cuckoo Hash · Real-World Application</div>
+      <h1>ANTI-CHEAT ENGINE</h1>
+      <p>Game server player verification · O(1) worst-case ban lookup · Zero tolerance latency</p>
+    </div>
+    <div class="badge">🔴 LIVE MATCH SCAN</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Banned Players</div><div class="stat-val red" id="s-banned">0</div></div>
+    <div class="stat"><div class="stat-label">T1 Slots Used</div><div class="stat-val" id="s-t1">0</div></div>
+    <div class="stat"><div class="stat-label">T2 Slots Used</div><div class="stat-val" id="s-t2">0</div></div>
+    <div class="stat"><div class="stat-label">Table Load</div><div class="stat-val" id="s-load">0%</div></div>
+    <div class="stat"><div class="stat-label">Checks Done</div><div class="stat-val green" id="s-checks">0</div></div>
+  </div>
+
+  <div class="layout">
+    <div class="left">
+
+      <div class="panel">
+        <div class="panel-title">🚫 Ban Player</div>
+        <input id="inp-id"     placeholder="Player ID (e.g. PL#38291)" />
+        <input id="inp-name"   placeholder="Username" />
+        <select id="inp-reason">
+          <option>Aimbot</option>
+          <option>Wallhack</option>
+          <option>Speed Hack</option>
+          <option>Stat Manipulation</option>
+          <option>Account Sharing</option>
+        </select>
+        <button class="btn-ban" onclick="handleBan()">BAN PLAYER</button>
+        <div class="error" id="ban-error"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">🔍 Verify Player</div>
+        <input id="inp-check" placeholder="Player ID to verify"
+               oninput="document.getElementById('check-result').innerHTML=''"/>
+        <button class="btn-check" onclick="handleCheck()">CHECK PLAYER</button>
+        <div id="check-result"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">🎮 Simulate Match Scan</div>
+        <p style="font-size:11px;color:var(--dim);margin-bottom:10px;">
+          Instantly scan all players in a match lobby against the ban database.
+        </p>
+        <button class="btn-sim" onclick="simulateScan()">RUN LOBBY SCAN</button>
+        <div id="scan-result" style="font-size:11px;margin-top:8px;"></div>
+      </div>
+
+      <div class="panel" id="log-panel" style="display:none">
+        <div class="panel-title">📋 Last Ban Log</div>
+        <div class="log-scroll" id="log-list"></div>
+      </div>
+
+    </div>
+
+    <div class="right">
+
+      <div class="tables-wrap">
+        <div>
+          <div class="table-head">Ban Table 1 · h1(id) = Σ(id×31)</div>
+          <div class="table-rows" id="table1"></div>
+        </div>
+        <div>
+          <div class="table-head">Ban Table 2 · h2(id) = djb2(id)</div>
+          <div class="table-rows" id="table2"></div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <div class="legend-item"><div class="dot" style="background:#39ff14"></div>Banned / Found</div>
+        <div class="legend-item"><div class="dot" style="background:#ffaa00"></div>Evicted (cuckoo)</div>
+        <div class="legend-item"><div class="dot" style="background:#00aaff"></div>Probe position</div>
+        <div class="legend-item"><div class="dot" style="background:#ff2244"></div>Detected in scan</div>
+        <div class="legend-item"><div class="dot" style="background:#cc44ff"></div>Unbanned</div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+const TABLE_SIZE = 7;
+const MAX_ITERS  = 26;
+
+let t1 = Array(TABLE_SIZE).fill(null);
+let t2 = Array(TABLE_SIZE).fill(null);
+let totalChecks = 0;
+
+// Sample player pool for simulation
+const SAMPLE_PLAYERS = [
+  'PL#10042','PL#20817','PL#33190','PL#47762','PL#51234',
+  'PL#60099','PL#72810','PL#88001','PL#91337','PL#38291',
+  'PL#44400','PL#55512','PL#66623','PL#77734','PL#99001'
+];
+
+function hash1(id) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % TABLE_SIZE;
+  return h;
+}
+function hash2(id) {
+  let h = 5381;
+  for (let i = 0; i < id.length; i++) h = ((h << 5) + h + id.charCodeAt(i)) % TABLE_SIZE;
+  return Math.abs(h) % TABLE_SIZE;
+}
+
+function insertBan(entry) {
+  let cur = { ...entry };
+  const log = [];
+  for (let i = 0; i < MAX_ITERS; i++) {
+    const i1 = hash1(cur.id);
+    if (!t1[i1]) { t1[i1] = cur; log.push({ action:'place', table:1, idx:i1, id:cur.id }); return { success:true, log }; }
+    const ev = t1[i1]; t1[i1] = cur;
+    log.push({ action:'evict', table:1, idx:i1, id:cur.id, evicted:ev.id });
+    cur = ev;
+    const i2 = hash2(cur.id);
+    if (!t2[i2]) { t2[i2] = cur; log.push({ action:'place', table:2, idx:i2, id:cur.id }); return { success:true, log }; }
+    const ev2 = t2[i2]; t2[i2] = cur;
+    log.push({ action:'evict', table:2, idx:i2, id:cur.id, evicted:ev2.id });
+    cur = ev2;
+  }
+  return { success:false, log };
+}
+
+function lookupBan(id) {
+  totalChecks++;
+  document.getElementById('s-checks').textContent = totalChecks;
+  const i1 = hash1(id), i2 = hash2(id);
+  if (t1[i1]?.id === id) return { found:true, table:1, idx:i1, entry:t1[i1] };
+  if (t2[i2]?.id === id) return { found:true, table:2, idx:i2, entry:t2[i2] };
+  return { found:false, i1, i2 };
+}
+
+function flashRow(tableNum, idx, type) {
+  const el = document.getElementById(`row-t${tableNum}-${idx}`);
+  if (!el) return;
+  el.classList.add(`flash-${type}`);
+  setTimeout(() => el.classList.remove(`flash-${type}`), 900);
+}
+
+function renderTables() {
+  [t1,t2].forEach((arr, ti) => {
+    const tNum = ti+1;
+    const container = document.getElementById(`table${tNum}`);
+    container.innerHTML = '';
+    arr.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className = 'row'; row.id = `row-t${tNum}-${idx}`;
+      if (entry) {
+        row.innerHTML = `
+          <span class="row-idx">${idx}</span>
+          <div class="row-body">
+            <div class="row-id">${entry.id} · ${entry.name}</div>
+            <div class="row-meta"><span class="banned-tag">BANNED</span> · ${entry.reason} · ${entry.time}</div>
+          </div>
+          <button class="del-btn" onclick="handleUnban('${entry.id}')" title="Unban">↩</button>`;
+      } else {
+        row.innerHTML = `<span class="row-idx">${idx}</span><span class="row-empty">— clear —</span>`;
+      }
+      container.appendChild(row);
+    });
+  });
+  updateStats();
+}
+
+function updateStats() {
+  const b1 = t1.filter(Boolean).length, b2 = t2.filter(Boolean).length;
+  document.getElementById('s-banned').textContent = b1 + b2;
+  document.getElementById('s-t1').textContent = b1;
+  document.getElementById('s-t2').textContent = b2;
+  document.getElementById('s-load').textContent =
+    ((b1+b2)/(TABLE_SIZE*2)*100).toFixed(0)+'%';
+}
+
+function handleBan() {
+  const id     = document.getElementById('inp-id').value.trim().toUpperCase();
+  const name   = document.getElementById('inp-name').value.trim();
+  const reason = document.getElementById('inp-reason').value;
+  const errEl  = document.getElementById('ban-error');
+  if (!id || !name) { errEl.textContent = 'Player ID and Username required'; return; }
+  errEl.textContent = '';
+
+  const now = new Date().toLocaleTimeString();
+  const result = insertBan({ id, name, reason, time: now });
+  if (!result.success) { errEl.textContent = 'Hash cycle — table needs rehash.'; return; }
+
+  renderTables();
+  result.log.forEach((e, i) =>
+    setTimeout(() => flashRow(e.table, e.idx, e.action), i * 280)
+  );
+
+  const logPanel = document.getElementById('log-panel');
+  const logList  = document.getElementById('log-list');
+  logPanel.style.display = 'block';
+  logList.innerHTML = result.log.map(e =>
+    e.action === 'place'
+      ? `<div class="log-entry log-place"><span class="log-time">${now}</span>✓ T${e.table}[${e.idx}] ← ${e.id}</div>`
+      : `<div class="log-entry log-evict"><span class="log-time">${now}</span>⇄ evict ${e.evicted} → ${e.id}</div>`
+  ).join('') + logList.innerHTML;
+
+  document.getElementById('inp-id').value   = '';
+  document.getElementById('inp-name').value = '';
+}
+
+function handleCheck() {
+  const id  = document.getElementById('inp-check').value.trim().toUpperCase();
+  if (!id) return;
+  const res = lookupBan(id);
+  const i1  = hash1(id), i2 = hash2(id);
+  const resEl = document.getElementById('check-result');
+
+  // Probe both positions
+  [{ t:1, i:i1 },{ t:2, i:i2 }].forEach(({t,i}) => {
+    const el = document.getElementById(`row-t${t}-${i}`);
+    if (el) { el.classList.add('probe'); setTimeout(()=>el.classList.remove('probe'),1800); }
+  });
+
+  if (res.found) {
+    flashRow(res.table, res.idx, 'banned');
+    resEl.innerHTML = `<div class="check-result banned">
+      <div>🚫 BANNED PLAYER DETECTED</div>
+      <div class="cr-row">Username: <span>${res.entry.name}</span></div>
+      <div class="cr-row">Reason: <span>${res.entry.reason}</span></div>
+      <div class="cr-row">Banned at: <span>${res.entry.time}</span></div>
+      <div class="cr-row">Found in: <span>Table ${res.table}[${res.idx}]</span></div>
+      <div class="cr-hash">h${res.table}(${id}) = ${res.idx} · 2 memory accesses total</div>
+    </div>`;
+  } else {
+    resEl.innerHTML = `<div class="check-result clean">
+      <div>✅ PLAYER IS CLEAN</div>
+      <div class="cr-row" style="color:var(--dim)">No ban record found</div>
+      <div class="cr-hash">Checked T1[${i1}] + T2[${i2}] · 2 lookups · clear to play</div>
+    </div>`;
+  }
+}
+
+function handleUnban(id) {
+  const i1 = hash1(id), i2 = hash2(id);
+  if (t1[i1]?.id === id) { flashRow(1,i1,'unban'); setTimeout(()=>{ t1[i1]=null; renderTables(); },400); }
+  else if (t2[i2]?.id === id) { flashRow(2,i2,'unban'); setTimeout(()=>{ t2[i2]=null; renderTables(); },400); }
+}
+
+function simulateScan() {
+  const scanEl = document.getElementById('scan-result');
+  const banned = [];
+  const clean  = [];
+  SAMPLE_PLAYERS.forEach(pid => {
+    const r = lookupBan(pid);
+    if (r.found) banned.push(pid); else clean.push(pid);
+  });
+  // Flash banned ones
+  SAMPLE_PLAYERS.forEach(pid => {
+    const i1=hash1(pid),i2=hash2(pid);
+    [{ t:1,i:i1 },{ t:2,i:i2 }].forEach(({t,i}) => {
+      const el = document.getElementById(`row-t${t}-${i}`);
+      if(el){ el.classList.add('probe'); setTimeout(()=>el.classList.remove('probe'),1200); }
+    });
+  });
+  banned.forEach(pid => {
+    const r = lookupBan(pid);
+    if(r.found) setTimeout(()=>flashRow(r.table,r.idx,'banned'),300);
+  });
+
+  scanEl.innerHTML = `
+    <div style="color:var(--green)">✓ Scanned ${SAMPLE_PLAYERS.length} players</div>
+    <div style="color:var(--red);margin-top:4px">🚫 Banned detected: ${banned.length > 0 ? banned.join(', ') : 'None'}</div>
+    <div style="color:var(--dim);margin-top:2px">✅ Clean: ${clean.length} players</div>
+    <div style="color:var(--dim);margin-top:4px;font-size:10px">
+      Total lookups: ${SAMPLE_PLAYERS.length * 2} memory accesses (worst case)<br>
+      With 1M banned players, same cost: still just 2 lookups per player.
+    </div>`;
+}
+
+// Keyboard enter support
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  const id = document.activeElement.id;
+  if (id === 'inp-check') handleCheck();
+  else if (['inp-id','inp-name','inp-reason'].includes(id)) handleBan();
+});
+
+// Seed some banned players
+[
+  { id:'PL#38291', name:'AimbotKing99',   reason:'Aimbot',            time:'14:22:01' },
+  { id:'PL#10042', name:'WallSlayer',     reason:'Wallhack',          time:'13:10:44' },
+  { id:'PL#77734', name:'SpeedDemon_X',   reason:'Speed Hack',        time:'12:55:10' },
+  { id:'PL#51234', name:'StatPadder001',  reason:'Stat Manipulation', time:'11:30:00' },
+  { id:'PL#20817', name:'ShadowHacker',   reason:'Aimbot',            time:'10:05:33' },
+].forEach(p => insertBan(p));
+renderTables();
+</script>
+</body>
+</html>
